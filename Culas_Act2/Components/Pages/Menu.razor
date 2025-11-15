@@ -1,0 +1,255 @@
+﻿@page "/menu"
+@using Culas_Act2.Services
+@using Culas_Act2.Models
+@inject IDatabaseService DatabaseService
+@inject NavigationManager Navigation
+
+<PageTitle>Menu</PageTitle>
+
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col-12">
+            <h1 class="display-4">Our Menu</h1>
+        </div>
+    </div>
+
+    <!-- Add Food Button -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <button class="btn btn-success" @onclick="NavigateToAddFood">
+                <i class="oi oi-plus"></i> Add New Food Item
+            </button>
+        </div>
+    </div>
+
+    <!-- Filter Options -->
+    <div class="row mb-4">
+        <div class="col-md-4">
+            <input type="text" class="form-control" placeholder="Search menu items..."
+                   @bind="searchText" @bind:event="oninput" />
+        </div>
+    </div>
+
+    <!-- Menu Items -->
+    <div class="row">
+        @foreach (var item in currentPageItems)
+        {
+            <div class="col-md-4 mb-4">
+                <div class="card h-100 @(item.IsAvailable ? "" : "border-danger")" 
+                     style="@(item.IsAvailable ? "" : "opacity: 0.7;")">
+                    <div class="card-body">
+                        <!-- Availability Badge -->
+                        <div class="mb-2">
+                            @if (item.IsAvailable)
+                            {
+                                <span class="badge bg-success">Available</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-danger">Not Available</span>
+                            }
+                        </div>
+
+                        <h5 class="card-title text-primary">@item.ItemName</h5>
+                        <p class="card-text text-muted">@item.Description</p>
+                        <p class="card-text">
+                            <strong class="text-success">₱@item.Price.ToString("N2")</strong>
+                        </p>
+                        <p class="card-text">
+                            <small class="text-muted">@item.CategoryName</small>
+                        </p>
+                    </div>
+                    <div class="card-footer">
+                        <button class="btn btn-outline-primary btn-sm" @onclick="() => NavigateToManageMenu(item)">
+                            Edit
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Pagination Controls -->
+    @if (totalPages > 1)
+    {
+        <div class="row mt-4">
+            <div class="col-12">
+                <nav aria-label="Page navigation">
+                    <ul class="pagination justify-content-center">
+                        <!-- Previous Page Button -->
+                        <li class="page-item @(currentPage == 1 ? "disabled" : "")">
+                            <a class="page-link" href="javascript:void(0)" @onclick="GoToPreviousPage" aria-label="Previous">
+                                <span aria-hidden="true">&laquo;</span>
+                            </a>
+                        </li>
+
+                        <!-- Page Numbers -->
+                        @foreach (var pageNum in GetVisiblePages())
+                        {
+                            <li class="page-item @(pageNum == currentPage ? "active" : "")">
+                                <a class="page-link" href="javascript:void(0)" @onclick="() => GoToPage(pageNum)">
+                                    @pageNum
+                                </a>
+                            </li>
+                        }
+
+                        <!-- Next Page Button -->
+                        <li class="page-item @(currentPage == totalPages ? "disabled" : "")">
+                            <a class="page-link" href="javascript:void(0)" @onclick="GoToNextPage" aria-label="Next">
+                                <span aria-hidden="true">&raquo;</span>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        </div>
+    }
+
+    @if (!filteredItems.Any())
+    {
+        <div class="row">
+            <div class="col-12 text-center">
+                <p class="text-muted">No menu items found.</p>
+                <button class="btn btn-primary" @onclick="NavigateToAddFood">
+                    Add Your First Food Item
+                </button>
+            </div>
+        </div>
+    }
+</div> <!-- This closes the container-fluid div -->
+
+@code {
+    private List<FoodItem> menuItems = new();
+    private List<Category> categories = new();
+    private List<FoodItem> filteredItems = new();
+    private List<FoodItem> currentPageItems = new();
+    private string searchText = string.Empty;
+    private int selectedCategoryId = 0;
+    private string availabilityFilter = "all";
+    
+    // Pagination variables
+    private int currentPage = 1;
+    private const int pageSize = 6;
+    private int totalItems = 0;
+    private int totalPages = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadMenu();
+    }
+
+    private async Task LoadMenu()
+    {
+        menuItems = await DatabaseService.GetMenuItemsAsync();
+        categories = await DatabaseService.GetCategoriesAsync();
+        ApplyFiltersAndPagination();
+    }
+
+    private void ApplyFiltersAndPagination()
+    {
+        FilterItems();
+        UpdatePagination();
+    }
+
+    private void FilterItems()
+    {
+        var filtered = menuItems.AsEnumerable();
+
+        filtered = availabilityFilter switch
+        {
+            "available" => filtered.Where(item => item.IsAvailable),
+            "unavailable" => filtered.Where(item => !item.IsAvailable),
+            _ => filtered 
+        };
+
+        if (!string.IsNullOrWhiteSpace(searchText))
+        {
+            filtered = filtered.Where(item =>
+                item.ItemName.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
+                item.Description.Contains(searchText, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (selectedCategoryId > 0)
+        {
+            filtered = filtered.Where(item => item.CategoryId == selectedCategoryId);
+        }
+
+        filteredItems = filtered.ToList();
+    }
+
+    private void UpdatePagination()
+    {
+        totalItems = filteredItems.Count;
+        totalPages = (int)Math.Ceiling((double)totalItems / pageSize);
+        
+        if (currentPage > totalPages && totalPages > 0)
+        {
+            currentPage = totalPages;
+        }
+        else if (currentPage < 1)
+        {
+            currentPage = 1;
+        }
+
+        var skip = (currentPage - 1) * pageSize;
+        currentPageItems = filteredItems.Skip(skip).Take(pageSize).ToList();
+        
+        StateHasChanged();
+    }
+
+    private List<int> GetVisiblePages()
+    {
+        var pages = new List<int>();
+        int startPage = Math.Max(1, currentPage - 2);
+        int endPage = Math.Min(totalPages, currentPage + 2);
+
+        for (int i = startPage; i <= endPage; i++)
+        {
+            pages.Add(i);
+        }
+        return pages;
+    }
+
+    private void GoToPage(int page)
+    {
+        if (page >= 1 && page <= totalPages && page != currentPage)
+        {
+            currentPage = page;
+            UpdatePagination();
+        }
+    }
+
+    private void GoToPreviousPage()
+    {
+        if (currentPage > 1)
+        {
+            currentPage--;
+            UpdatePagination();
+        }
+    }
+
+    private void GoToNextPage()
+    {
+        if (currentPage < totalPages)
+        {
+            currentPage++;
+            UpdatePagination();
+        }
+    }
+
+    private void OnPageSizeChanged()
+    {
+        currentPage = 1; 
+        ApplyFiltersAndPagination();
+    }
+
+    private void NavigateToAddFood()
+    {
+        Navigation.NavigateTo("/manage-menu");
+    }
+
+    private void NavigateToManageMenu(FoodItem? item = null)
+    {
+        Navigation.NavigateTo("/manage-menu");
+    }
+}

@@ -1,0 +1,246 @@
+﻿@page "/orders"
+@using Culas_Act2.Services
+@using Culas_Act2.Models
+@inject IDatabaseService DatabaseService
+
+<PageTitle>Orders</PageTitle>
+
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col-12">
+            <h1 class="display-4">Orders Management</h1>
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-12">
+            <button class="btn btn-primary" @onclick="RefreshOrders">
+                Refresh Orders
+            </button>
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-12">
+            <p class="text-muted">Showing @((currentPage - 1) * pageSize + 1)-@Math.Min(currentPage * pageSize, totalItems) of @totalItems orders</p>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-12">
+            @if (currentPageItems.Any())
+            {
+                foreach (var order in currentPageItems)
+                {
+                    <div class="card mb-3">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong>Order #@order.OrderId</strong>
+                                <span class="badge @GetStatusBadgeClass(order.Status) ms-2">
+                                    @order.Status
+                                </span>
+                            </div>
+                            <div>
+                                <small class="text-muted">
+                                    @order.OrderDate.ToString("MMM dd, yyyy hh:mm tt")
+                                </small>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <h6>Customer: @order.CustomerName</h6>
+                                    <h6>Total: ₱@order.TotalAmount.ToString("N2")</h6>
+                                </div>
+                                <div class="col-md-6">
+                                    <h6>Items:</h6>
+                                    <ul class="list-unstyled">
+                                        @foreach (var item in order.OrderItems)
+                                        {
+                                            <li>
+                                                @item.ItemName - @item.Quantity x ₱@item.Price.ToString("N2")
+                                                = ₱@item.TotalPrice.ToString("N2")
+                                            </li>
+                                        }
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-footer">
+                            <div class="btn-group">
+                                @if (order.Status == "Pending")
+                                {
+                                    <button class="btn btn-success btn-sm" 
+                                            @onclick='() => UpdateOrderStatus(order.OrderId, "Completed")'>
+                                        Complete
+                                    </button>
+                                    <button class="btn btn-danger btn-sm" 
+                                            @onclick='() => UpdateOrderStatus(order.OrderId, "Cancelled")'>
+                                        Cancel
+                                    </button>
+                                }
+                                <button class="btn btn-outline-danger btn-sm" 
+                                        @onclick="() => DeleteOrder(order.OrderId)">
+                                    Delete
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="text-center">
+                    <p class="text-muted">No orders found.</p>
+                </div>
+            }
+        </div>
+    </div>
+
+    @if (totalPages > 1)
+    {
+        <div class="row mt-4">
+            <div class="col-12">
+                <nav aria-label="Orders pagination">
+                    <ul class="pagination justify-content-center">
+                        <li class="page-item @(currentPage == 1 ? "disabled" : "")">
+                            <a class="page-link" href="javascript:void(0)" @onclick="GoToPreviousPage" aria-label="Previous">
+                                <span aria-hidden="true">&laquo;</span>
+                            </a>
+                        </li>
+
+                        @foreach (var pageNum in GetVisiblePages())
+                        {
+                            <li class="page-item @(pageNum == currentPage ? "active" : "")">
+                                <a class="page-link" href="javascript:void(0)" @onclick="() => GoToPage(pageNum)">
+                                    @pageNum
+                                </a>
+                            </li>
+                        }
+
+                        <li class="page-item @(currentPage == totalPages ? "disabled" : "")">
+                            <a class="page-link" href="javascript:void(0)" @onclick="GoToNextPage" aria-label="Next">
+                                <span aria-hidden="true">&raquo;</span>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Order> orders = new();
+    private List<Order> currentPageItems = new();
+    
+    private int currentPage = 1;
+    private const int pageSize = 6;
+    private int totalItems = 0;
+    private int totalPages = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadOrders();
+    }
+
+    private async Task LoadOrders()
+    {
+        orders = await DatabaseService.GetOrdersAsync();
+        UpdatePagination();
+    }
+
+    private void UpdatePagination()
+    {
+        totalItems = orders.Count;
+        totalPages = (int)Math.Ceiling((double)totalItems / pageSize);
+        
+        if (currentPage > totalPages && totalPages > 0)
+        {
+            currentPage = totalPages;
+        }
+        else if (currentPage < 1)
+        {
+            currentPage = 1;
+        }
+
+        var skip = (currentPage - 1) * pageSize;
+        currentPageItems = orders.Skip(skip).Take(pageSize).ToList();
+        
+        StateHasChanged();
+    }
+
+    private List<int> GetVisiblePages()
+    {
+        var pages = new List<int>();
+        int startPage = Math.Max(1, currentPage - 2);
+        int endPage = Math.Min(totalPages, currentPage + 2);
+
+        for (int i = startPage; i <= endPage; i++)
+        {
+            pages.Add(i);
+        }
+        return pages;
+    }
+
+    private void GoToPage(int page)
+    {
+        if (page >= 1 && page <= totalPages && page != currentPage)
+        {
+            currentPage = page;
+            UpdatePagination();
+        }
+    }
+
+    private void GoToPreviousPage()
+    {
+        if (currentPage > 1)
+        {
+            currentPage--;
+            UpdatePagination();
+        }
+    }
+
+    private void GoToNextPage()
+    {
+        if (currentPage < totalPages)
+        {
+            currentPage++;
+            UpdatePagination();
+        }
+    }
+
+    private async Task RefreshOrders()
+    {
+        await LoadOrders();
+    }
+
+    private async Task UpdateOrderStatus(int orderId, string status)
+    {
+        var success = await DatabaseService.UpdateOrderStatusAsync(orderId, status);
+        if (success)
+        {
+            await LoadOrders();
+        }
+    }
+
+    private async Task DeleteOrder(int orderId)
+    {
+        var success = await DatabaseService.DeleteOrderAsync(orderId);
+        if (success)
+        {
+            await LoadOrders();
+        }
+    }
+
+    private string GetStatusBadgeClass(string status)
+    {
+        return status switch
+        {
+            "Pending" => "bg-warning",
+            "Completed" => "bg-success",
+            "Cancelled" => "bg-danger",
+            _ => "bg-secondary"
+        };
+    }
+}

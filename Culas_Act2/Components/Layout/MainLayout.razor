@@ -1,0 +1,158 @@
+﻿@inherits LayoutComponentBase
+
+<div class="page">
+    <!-- Top Bar for Logo and Brand Name -->
+    <div class="top-bar">
+        <div class="container-fluid">
+            <a class="navbar-brand d-flex align-items-center">
+                <img src="/images/logo1.png" alt="Food Ordering" style="height: 100px; width: auto; margin-right: 15px;">
+                <span style="color: white; font-size: 24px; font-weight: bold;">Food Dash</span>
+            </a>
+        </div>
+    </div>
+
+    <div class="main-container">
+        <!-- Sidebar for Navigation -->
+        <div class="sidebar1">
+            <nav class="nav-flex-column">
+                <div class="nav-item">
+                    <a class="nav-link" href="/">
+                        <span>Dashboard</span>
+                    </a>
+                </div>
+                <div class="nav-item">
+                    <a class="nav-link" href="/menu">
+                        <span>Menu</span>
+                    </a>
+                </div>
+                <div class="nav-item">
+                    <a class="nav-link" href="/place-order">
+                        <span>Place Order</span>
+                    </a>
+                </div>
+                <div class="nav-item">
+                    <a class="nav-link" href="/orders">
+                        <span>Orders</span>
+                    </a>
+                </div>
+            </nav>
+        </div>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <div class="content">
+                @Body
+            </div>
+        </main>
+    </div>
+</div>
+
+<style>
+    /* Reset and base styles */
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+    }
+
+    .page {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        width: 100vw;
+        overflow: hidden;
+    }
+        
+    /* Top Bar Styles */
+    .top-bar {
+        height: 80px;
+        background-color: #03633a;
+        display: flex;
+        align-items: center;
+        padding: 0 2rem;
+        width: 100%;
+        position: fixed;
+        top: 0;
+        left: 0;
+        z-index: 1000;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+
+        .top-bar .container-fluid {
+            width: 100%;
+        }
+
+    /* Main Container */
+    .main-container {
+        display: flex;
+        flex: 1;
+        margin-top: 80px; /* Account for fixed top bar */
+        height: calc(100vh - 80px);
+        width: 100%;
+    }
+
+    /* Sidebar Styles */
+    .sidebar1 {
+        width: 250px;
+        background-color: #04804c;
+        height: 100%;
+        position: fixed;
+        left: 0;
+        top: 80px;
+        z-index: 999;
+        overflow-y: auto;
+    }
+
+    .nav-flex-column {
+        display: flex;
+        flex-direction: column;
+        padding: 1rem 0;
+    }
+
+    .nav-item {
+        width: 100%;
+    }
+
+    .nav-link {
+        color: white;
+        text-decoration: none;
+        padding: 1rem 1.5rem;
+        display: block;
+        transition: background-color 0.3s;
+        font-size: 16px;
+        border: none;
+    }
+
+        .nav-link:hover {
+            background-color: rgba(255,255,255,0.2);
+            color: white;
+        }
+
+    /* Main Content Styles */
+    .main-content {
+        flex: 1;
+        margin-left: 250px; /* Account for sidebar width */
+        background-color: #f8f9fa;
+        min-height: 100%;
+        overflow-y: auto;
+    }
+
+    .content {
+        padding: 2rem;
+    }
+
+    /* Responsive Design */
+    @@media (max-width: 768px) {
+        .sidebar {
+            width: 200px;
+        }
+
+        .main-content {
+            margin-left: 200px;
+        }
+
+        .top-bar {
+            padding: 0 1rem;
+        }
+    }
+</style>

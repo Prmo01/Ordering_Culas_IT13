@@ -1,0 +1,283 @@
+﻿@page "/place-order"
+@using Culas_Act2.Services
+@using Culas_Act2.Models
+@inject IDatabaseService DatabaseService
+@inject OrderService OrderService
+@implements IDisposable
+
+<PageTitle>Place Order</PageTitle>
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-md-8">
+            <h1 class="display-4">Place Your Order</h1>
+
+            <div class="mb-3">
+                <label for="customerName" class="form-label">Customer Name</label>
+                <input type="text" class="form-control" id="customerName" @bind="customerName" />
+            </div>
+
+            <div class="row mb-3">
+                <div class="col-12">
+                    <p class="text-muted">Showing @((currentPage - 1) * pageSize + 1)-@Math.Min(currentPage * pageSize, totalItems) of @totalItems menu items</p>
+                </div>
+            </div>
+
+            <div class="row">
+                @foreach (var item in currentPageItems)
+                {
+                    <div class="col-md-6 mb-3">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="card-title">@item.ItemName</h5>
+                                <p class="card-text text-muted">@item.Description</p>
+                                <p class="card-text">
+                                    <strong class="text-success">₱@item.Price.ToString("N2")</strong>
+                                </p>
+                                <div class="btn-group" role="group">
+                                    <button type="button" class="btn btn-outline-secondary"
+                                            @onclick="() => DecreaseQuantity(item)"
+                                            disabled="@(GetCartQuantity(item.ItemId) <= 0)">
+                                        -
+                                    </button>
+                                    <button type="button" class="btn btn-light" disabled>
+                                        @GetCartQuantity(item.ItemId)
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary"
+                                            @onclick="() => IncreaseQuantity(item)">
+                                        +
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            @if (totalPages > 1)
+            {
+                <div class="row mt-4">
+                    <div class="col-12">
+                        <nav aria-label="Menu pagination">
+                            <ul class="pagination justify-content-center">
+                                <li class="page-item @(currentPage == 1 ? "disabled" : "")">
+                                    <a class="page-link" href="javascript:void(0)" @onclick="GoToPreviousPage" aria-label="Previous">
+                                        <span aria-hidden="true">&laquo;</span>
+                                    </a>
+                                </li>
+
+                                @foreach (var pageNum in GetVisiblePages())
+                                {
+                                    <li class="page-item @(pageNum == currentPage ? "active" : "")">
+                                        <a class="page-link" href="javascript:void(0)" @onclick="() => GoToPage(pageNum)">
+                                            @pageNum
+                                        </a>
+                                    </li>
+                                }
+
+                                <li class="page-item @(currentPage == totalPages ? "disabled" : "")">
+                                    <a class="page-link" href="javascript:void(0)" @onclick="GoToNextPage" aria-label="Next">
+                                        <span aria-hidden="true">&raquo;</span>
+                                    </a>
+                                </li>
+                            </ul>
+                        </nav>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="col-md-4">
+            <div class="card sticky-top">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="card-title mb-0">Order Summary</h5>
+                </div>
+                <div class="card-body">
+                    @if (cartItems.Any())
+                    {
+                        <div class="mb-3">
+                            @foreach (var item in cartItems)
+                            {
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <div>
+                                        <strong>@item.ItemName</strong>
+                                        <br>
+                                        <small class="text-muted">₱@item.Price.ToString("N2") x @item.Quantity</small>
+                                    </div>
+                                    <span class="text-success">₱@((item.Price * item.Quantity).ToString("N2"))</span>
+                                </div>
+                            }
+                        </div>
+                        <hr>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <strong>Total:</strong>
+                            <strong class="text-success">₱@totalAmount.ToString("N2")</strong>
+                        </div>
+                        <button class="btn btn-success w-100" @onclick="PlaceOrderMethod"
+                                disabled="@(!cartItems.Any() || string.IsNullOrWhiteSpace(customerName))">
+                            Place Order
+                        </button>
+                    }
+                    else
+                    {
+                        <p class="text-muted">Your cart is empty</p>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<FoodItem> menuItems = new();
+    private List<FoodItem> currentPageItems = new();
+    private List<FoodItem> cartItems = new();
+    private string customerName = string.Empty;
+    private decimal totalAmount = 0;
+    
+    private int currentPage = 1;
+    private const int pageSize = 6;
+    private int totalItems = 0;
+    private int totalPages = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadMenu();
+        OrderService.OnChange += OnCartChanged;
+        UpdateCart();
+    }
+
+    private async Task LoadMenu()
+    {
+        menuItems = await DatabaseService.GetMenuItemsAsync();
+        foreach (var item in menuItems)
+        {
+            item.Quantity = 0;
+        }
+        UpdatePagination();
+    }
+
+    private void UpdatePagination()
+    {
+        totalItems = menuItems.Count;
+        totalPages = (int)Math.Ceiling((double)totalItems / pageSize);
+        
+        if (currentPage > totalPages && totalPages > 0)
+        {
+            currentPage = totalPages;
+        }
+        else if (currentPage < 1)
+        {
+            currentPage = 1;
+        }
+
+        var skip = (currentPage - 1) * pageSize;
+        currentPageItems = menuItems.Skip(skip).Take(pageSize).ToList();
+        
+        StateHasChanged();
+    }
+
+    private List<int> GetVisiblePages()
+    {
+        var pages = new List<int>();
+        int startPage = Math.Max(1, currentPage - 2);
+        int endPage = Math.Min(totalPages, currentPage + 2);
+
+        for (int i = startPage; i <= endPage; i++)
+        {
+            pages.Add(i);
+        }
+        return pages;
+    }
+
+    private void GoToPage(int page)
+    {
+        if (page >= 1 && page <= totalPages && page != currentPage)
+        {
+            currentPage = page;
+            UpdatePagination();
+        }
+    }
+
+    private void GoToPreviousPage()
+    {
+        if (currentPage > 1)
+        {
+            currentPage--;
+            UpdatePagination();
+        }
+    }
+
+    private void GoToNextPage()
+    {
+        if (currentPage < totalPages)
+        {
+            currentPage++;
+            UpdatePagination();
+        }
+    }
+
+    private void IncreaseQuantity(FoodItem menuItem)
+    {
+        OrderService.AddToCart(menuItem);
+    }
+
+    private void DecreaseQuantity(FoodItem menuItem)
+    {
+        OrderService.RemoveFromCart(menuItem);
+    }
+
+    private int GetCartQuantity(int itemId)
+    {
+        var cartItem = cartItems.FirstOrDefault(x => x.ItemId == itemId);
+        return cartItem?.Quantity ?? 0;
+    }
+
+    private void OnCartChanged()
+    {
+        UpdateCart();
+    }
+
+    private void UpdateCart()
+    {
+        cartItems = OrderService.CartItems;
+        totalAmount = OrderService.TotalAmount;
+        StateHasChanged();
+    }
+
+    private async Task PlaceOrderMethod()
+    {
+        var order = new Order
+        {
+            CustomerName = customerName,
+            TotalAmount = totalAmount,
+            Status = "Pending",
+            OrderItems = cartItems.Select(item => new OrderItem
+            {
+                ItemId = item.ItemId,
+                ItemName = item.ItemName,
+                Quantity = item.Quantity,
+                Price = item.Price
+            }).ToList()
+        };
+
+        try
+        {
+            var orderId = await DatabaseService.CreateOrderAsync(order);
+            OrderService.ClearCart();
+            customerName = string.Empty;
+            UpdateCart();
+            
+            Console.WriteLine($"Order #{orderId} placed successfully!");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error placing order: {ex.Message}");
+        }
+    }
+
+    public void Dispose()
+    {
+        OrderService.OnChange -= OnCartChanged;
+    }
+}
